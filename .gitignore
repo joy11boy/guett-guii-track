@@ -60,3 +60,8 @@ app.*.map.json
 
 # Fichiers système
 *~
+
+macos/Flutter/ephemeral/flutter_native_integration.env
+.dart_tool/sqflite_common_ffi/databases/guett_guii_track.db
+ios/Flutter/ephemeral/flutter_native_integration.env
+.vscode/

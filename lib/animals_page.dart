@@ -2,17 +2,28 @@ import 'package:flutter/material.dart';
 
 import 'database_helper.dart';
 
-const Color bg = Color(0xFF10131C);
-const Color card = Color(0xFF202636);
-const Color gold = Color(0xFFE5B94F);
-const Color muted = Color(0xFF9299AA);
+const Color bg = Color(0xFFF4F8F5);
+const Color card = Color(0xFFFFFFFF);
+const Color gold = Color(0xFF16803C);
+const Color muted = Color(0xFF718078);
+
+String _formatAnimalDate(DateTime? date) {
+  if (date == null) return 'Non renseignée';
+
+  return '${date.day.toString().padLeft(2, '0')}/'
+      '${date.month.toString().padLeft(2, '0')}/'
+      '${date.year}';
+}
 
 class Animal {
   String id;
   String name;
   String species;
   String sex;
-  int age;
+  DateTime? birthDate;
+  String? photoPath;
+  String healthStatus;
+  int? legacyAge;
   double? latitude;
   double? longitude;
 
@@ -21,10 +32,49 @@ class Animal {
     required this.name,
     required this.species,
     required this.sex,
-    required this.age,
+    this.birthDate,
+    this.photoPath,
+    this.healthStatus = 'Bon',
+    this.legacyAge,
     this.latitude,
     this.longitude,
   });
+
+  String get ageLabel {
+    if (birthDate == null) {
+      return legacyAge != null
+          ? '$legacyAge ans (à confirmer)'
+          : 'Non renseigné';
+    }
+
+    final now = DateTime.now();
+
+    int years = now.year - birthDate!.year;
+    int months = now.month - birthDate!.month;
+
+    if (now.day < birthDate!.day) {
+      months--;
+    }
+
+    if (months < 0) {
+      years--;
+      months += 12;
+    }
+
+    if (years < 0) {
+      return 'Date invalide';
+    }
+
+    if (years == 0) {
+      return '$months mois';
+    }
+
+    if (months == 0) {
+      return '$years ans';
+    }
+
+    return '$years ans et $months mois';
+  }
 
   // Transformer un animal en données pour SQLite
   Map<String, dynamic> toMap() {
@@ -33,7 +83,10 @@ class Animal {
       'name': name,
       'species': species,
       'sex': sex,
-      'age': age,
+      'age': legacyAge ?? 0,
+      'birth_date': birthDate?.toIso8601String(),
+      'photo_path': photoPath,
+      'health_status': healthStatus,
       'latitude': latitude,
       'longitude': longitude,
     };
@@ -46,7 +99,12 @@ class Animal {
       name: map['name'],
       species: map['species'],
       sex: map['sex'],
-      age: map['age'],
+      legacyAge: map['age'] as int?,
+      birthDate: map['birth_date'] != null
+          ? DateTime.parse(map['birth_date'])
+          : null,
+      photoPath: map['photo_path'],
+      healthStatus: map['health_status'] ?? 'Bon',
       latitude: (map['latitude'] as num?)?.toDouble(),
       longitude: (map['longitude'] as num?)?.toDouble(),
     );
@@ -82,21 +140,24 @@ class _AnimalsPageState extends State<AnimalsPage> {
           name: 'Mouton Alpha',
           species: 'Mouton',
           sex: 'Mâle',
-          age: 3,
+          birthDate: DateTime(DateTime.now().year - 3, 1, 1),
+          legacyAge: 3,
         ),
         Animal(
           id: 'GG-002',
           name: 'Belle',
           species: 'Chèvre',
           sex: 'Femelle',
-          age: 2,
+          birthDate: DateTime(DateTime.now().year - 2, 1, 1),
+          legacyAge: 2,
         ),
         Animal(
           id: 'GG-003',
           name: 'Noir',
           species: 'Mouton',
           sex: 'Mâle',
-          age: 4,
+          birthDate: DateTime(DateTime.now().year - 4, 1, 1),
+          legacyAge: 4,
         ),
       ];
 
@@ -122,7 +183,8 @@ class _AnimalsPageState extends State<AnimalsPage> {
 
     final idController = TextEditingController();
     final nameController = TextEditingController();
-    final ageController = TextEditingController();
+    final birthDateController = TextEditingController();
+    DateTime? selectedBirthDate;
 
     String species = 'Mouton';
     String sex = 'Mâle';
@@ -145,7 +207,52 @@ class _AnimalsPageState extends State<AnimalsPage> {
                       children: [
                         _field(idController, 'Identifiant (ex : GG-004)'),
                         _field(nameController, 'Nom de l’animal'),
-                        _field(ageController, 'Âge en années', number: true),
+                        TextFormField(
+                          controller: birthDateController,
+                          readOnly: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Date de naissance',
+                            suffixIcon: Icon(Icons.calendar_month, color: gold),
+                            border: OutlineInputBorder(),
+                          ),
+                          onTap: () async {
+                            final pickedDate = await showDatePicker(
+                              context: context,
+                              initialDate: selectedBirthDate ?? DateTime.now(),
+                              firstDate: DateTime(1990),
+                              lastDate: DateTime.now(),
+                              builder: (context, child) {
+                                return Theme(
+                                  data: ThemeData.light().copyWith(
+                                    colorScheme: const ColorScheme.light(
+                                      primary: gold,
+                                      onPrimary: Colors.white,
+                                      surface: Colors.white,
+                                      onSurface: Colors.black87,
+                                    ),
+                                    datePickerTheme: DatePickerThemeData(
+                                      backgroundColor: Colors.white,
+                                      headerBackgroundColor: gold,
+                                      headerForegroundColor: Colors.white,
+                                      todayForegroundColor:
+                                          WidgetStateProperty.all(gold),
+                                    ),
+                                  ),
+                                  child: child!,
+                                );
+                              },
+                            );
+
+                            if (pickedDate != null) {
+                              setDialogState(() {
+                                selectedBirthDate = pickedDate;
+
+                                birthDateController.text =
+                                    '${pickedDate.day}/${pickedDate.month}/${pickedDate.year}';
+                              });
+                            }
+                          },
+                        ),
                         const SizedBox(height: 15),
                         DropdownButtonFormField<String>(
                           value: species,
@@ -218,7 +325,7 @@ class _AnimalsPageState extends State<AnimalsPage> {
                       name: nameController.text.trim(),
                       species: species,
                       sex: sex,
-                      age: int.parse(ageController.text),
+                      birthDate: selectedBirthDate,
                     );
 
                     try {
@@ -240,6 +347,7 @@ class _AnimalsPageState extends State<AnimalsPage> {
                         ),
                       );
                     } catch (e) {
+                      debugPrint('ERREUR ENREGISTREMENT ANIMAL : $e');
                       ScaffoldMessenger.of(this.context).showSnackBar(
                         SnackBar(
                           content: Text('Erreur lors de l’enregistrement : $e'),
@@ -293,193 +401,247 @@ class _AnimalsPageState extends State<AnimalsPage> {
           animal.name.toLowerCase().contains(search.toLowerCase());
     }).toList();
 
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isMobile = screenWidth < 600;
+
     return Scaffold(
       backgroundColor: bg,
-      body: Padding(
-        padding: const EdgeInsets.all(30),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Mes animaux',
-                      style: TextStyle(
-                        fontSize: 27,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    SizedBox(height: 7),
-                    Text(
-                      'Gérez et identifiez les animaux de votre troupeau.',
-                      style: TextStyle(color: muted),
-                    ),
-                  ],
-                ),
-                ElevatedButton.icon(
-                  onPressed: addAnimal,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Ajouter un animal'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: gold,
-                    foregroundColor: bg,
-                    padding: const EdgeInsets.all(17),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 30),
-
-            Row(
-              children: [
-                _stat('Effectif total', '${animals.length}', Icons.pets),
-                const SizedBox(width: 15),
-                _stat(
-                  'Moutons',
-                  '${animals.where((a) => a.species == 'Mouton').length}',
-                  Icons.agriculture,
-                ),
-                const SizedBox(width: 15),
-                _stat(
-                  'Chèvres',
-                  '${animals.where((a) => a.species == 'Chèvre').length}',
-                  Icons.pets,
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 30),
-
-            SizedBox(
-              width: 400,
-              child: TextField(
-                onChanged: (value) {
-                  setState(() {
-                    search = value;
-                  });
-                },
-                decoration: InputDecoration(
-                  hintText: 'Rechercher par nom ou identifiant...',
-                  prefixIcon: const Icon(Icons.search, color: gold),
-                  filled: true,
-                  fillColor: card,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: Opacity(
+                  opacity: 0.50,
+                  child: Image.asset(
+                    'assets/images/logo.png',
+                    width: 450,
+                    fit: BoxFit.contain,
                   ),
                 ),
               ),
             ),
-
-            const SizedBox(height: 20),
-
-            const Text(
-              'Liste des animaux',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-
-            const SizedBox(height: 15),
-
-            Expanded(
-              child: filteredAnimals.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'Aucun animal trouvé.',
-                        style: TextStyle(color: muted),
+          ),
+          Padding(
+            padding: EdgeInsets.all(isMobile ? 16 : 30),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Mes animaux',
+                            style: TextStyle(
+                              fontSize: 27,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          SizedBox(height: 7),
+                          Text(
+                            'Gérez et identifiez les animaux de votre troupeau.',
+                            style: TextStyle(color: muted),
+                          ),
+                        ],
                       ),
-                    )
-                  : ListView.builder(
-                      itemCount: filteredAnimals.length,
-                      itemBuilder: (context, index) {
-                        final animal = filteredAnimals[index];
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton.icon(
+                      onPressed: addAnimal,
+                      icon: const Icon(Icons.add),
+                      label: Text(isMobile ? 'Ajouter' : 'Ajouter un animal'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: gold,
+                        foregroundColor: bg,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isMobile ? 12 : 17,
+                          vertical: isMobile ? 12 : 17,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
 
-                        return Card(
-                          color: card,
-                          margin: const EdgeInsets.only(bottom: 12),
-                          child: ListTile(
-                            contentPadding: const EdgeInsets.all(12),
-                            leading: CircleAvatar(
-                              backgroundColor: gold.withOpacity(0.15),
-                              child: const Icon(Icons.pets, color: gold),
-                            ),
-                            title: Text(
-                              animal.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            subtitle: Text(
-                              '${animal.id}  •  ${animal.species}  •  ${animal.sex}  •  ${animal.age} ans',
-                              style: const TextStyle(
-                                color: muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                            trailing: const Icon(
-                              Icons.chevron_right,
-                              color: gold,
-                            ),
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => AnimalDetailsPage(
-                                    animal: animal,
-                                    onDelete: () async {
-                                      await DatabaseHelper.instance
-                                          .deleteAnimal(animal.id);
-                                      setState(() {
-                                        animals.remove(animal);
-                                      });
-                                    },
+                SizedBox(height: isMobile ? 16 : 30),
+
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final spacing = 10.0;
+
+                    final columns = constraints.maxWidth < 600 ? 1 : 3;
+
+                    final cardWidth =
+                        (constraints.maxWidth - (columns - 1) * spacing) /
+                            columns;
+
+                    return Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: [
+                        SizedBox(
+                          width: cardWidth,
+                          child: _stat(
+                            'Effectif total',
+                            '${animals.length}',
+                            Icons.pets,
+                          ),
+                        ),
+                        SizedBox(
+                          width: cardWidth,
+                          child: _stat(
+                            'Moutons',
+                            '${animals.where((a) => a.species == 'Mouton').length}',
+                            Icons.agriculture,
+                          ),
+                        ),
+                        SizedBox(
+                          width: cardWidth,
+                          child: _stat(
+                            'Chèvres',
+                            '${animals.where((a) => a.species == 'Chèvre').length}',
+                            Icons.pets,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+
+                SizedBox(height: isMobile ? 16 : 30),
+
+                SizedBox(
+                  width: double.infinity,
+                  child: TextField(
+                    onChanged: (value) {
+                      setState(() {
+                        search = value;
+                      });
+                    },
+                    decoration: InputDecoration(
+                      hintText: 'Rechercher par nom ou identifiant...',
+                      prefixIcon: const Icon(Icons.search, color: gold),
+                      filled: true,
+                      fillColor: card,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                const Text(
+                  'Liste des animaux',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+
+                const SizedBox(height: 15),
+
+                Expanded(
+                  child: filteredAnimals.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'Aucun animal trouvé.',
+                            style: TextStyle(color: muted),
+                          ),
+                        )
+                      : ListView.builder(
+                          itemCount: filteredAnimals.length,
+                          itemBuilder: (context, index) {
+                            final animal = filteredAnimals[index];
+
+                            return Card(
+                              color: card,
+                              margin: const EdgeInsets.only(bottom: 12),
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.all(12),
+                                leading: CircleAvatar(
+                                  backgroundColor: gold.withOpacity(0.15),
+                                  child: const Icon(Icons.pets, color: gold),
+                                ),
+                                title: Text(
+                                  animal.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                              );
-                            },
-                          ),
-                        );
-                      },
-                    ),
+                                subtitle: Text(
+                                  '${animal.id}  •  ${animal.species}  •  ${animal.sex}  •  '
+                                  '${animal.ageLabel}',
+                                  style: const TextStyle(
+                                    color: muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                trailing: const Icon(
+                                  Icons.chevron_right,
+                                  color: gold,
+                                ),
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => AnimalDetailsPage(
+                                        animal: animal,
+                                        onDelete: () async {
+                                          await DatabaseHelper.instance
+                                              .deleteAnimal(animal.id);
+                                          setState(() {
+                                            animals.remove(animal);
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _stat(String title, String value, IconData icon) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: card,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: gold, size: 25),
-            const SizedBox(width: 15),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: gold,
-                  ),
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: card,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: gold, size: 25),
+          const SizedBox(width: 15),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: gold,
                 ),
-                Text(title, style: const TextStyle(color: muted, fontSize: 11)),
-              ],
-            ),
-          ],
-        ),
+              ),
+              Text(
+                title,
+                style: const TextStyle(color: muted, fontSize: 11),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -502,12 +664,148 @@ class AnimalDetailsPage extends StatefulWidget {
 class _AnimalDetailsPageState extends State<AnimalDetailsPage> {
   Animal get animal => widget.animal;
 
+  List<Map<String, dynamic>> vaccinations = [];
+  bool isLoadingVaccinations = true;
+
+  @override
+  void initState() {
+    super.initState();
+    loadVaccinations();
+  }
+
+  Future<void> loadVaccinations() async {
+    final data = await DatabaseHelper.instance.getVaccinations(animal.id);
+
+    if (!mounted) return;
+
+    setState(() {
+      vaccinations = data;
+      isLoadingVaccinations = false;
+    });
+  }
+
+  Future<void> addVaccination() async {
+    final vaccineController = TextEditingController();
+    final periodController = TextEditingController();
+
+    DateTime vaccinationDate = DateTime.now();
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: card,
+              title: const Text(
+                'Nouvelle vaccination',
+                style: TextStyle(color: gold),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: vaccineController,
+                    decoration: const InputDecoration(
+                      labelText: 'Nom du vaccin',
+                    ),
+                  ),
+                  const SizedBox(height: 15),
+                  TextField(
+                    controller: periodController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Périodicité (en mois)',
+                    ),
+                  ),
+                  const SizedBox(height: 15),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Date de vaccination'),
+                    subtitle: Text(
+                      '${vaccinationDate.day}/${vaccinationDate.month}/${vaccinationDate.year}',
+                      style: const TextStyle(color: gold),
+                    ),
+                    trailing: const Icon(Icons.calendar_month, color: gold),
+                    onTap: () async {
+                      final pickedDate = await showDatePicker(
+                        context: dialogContext,
+                        initialDate: vaccinationDate,
+                        firstDate: DateTime(1990),
+                        lastDate: DateTime.now(),
+                      );
+
+                      if (pickedDate != null) {
+                        setDialogState(() {
+                          vaccinationDate = pickedDate;
+                        });
+                      }
+                    },
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text('Annuler'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: gold,
+                    foregroundColor: bg,
+                  ),
+                  onPressed: () async {
+                    final vaccineName = vaccineController.text.trim();
+                    final period = int.tryParse(periodController.text);
+
+                    if (vaccineName.isEmpty || period == null || period <= 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Veuillez remplir correctement les champs.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+
+                    await DatabaseHelper.instance.addVaccination(
+                      animalId: animal.id,
+                      vaccineName: vaccineName,
+                      vaccinationDate: vaccinationDate,
+                      periodMonths: period,
+                    );
+
+                    if (!mounted) return;
+
+                    Navigator.pop(dialogContext);
+                    await loadVaccinations();
+                  },
+                  child: const Text('Enregistrer'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   void editAnimal() {
     final nameController = TextEditingController(text: animal.name);
-    final ageController = TextEditingController(text: animal.age.toString());
+
+    final birthDateController = TextEditingController(
+      text: animal.birthDate != null
+          ? '${animal.birthDate!.day}/${animal.birthDate!.month}/${animal.birthDate!.year}'
+          : '',
+    );
 
     String species = animal.species;
     String sex = animal.sex;
+    String healthStatus = animal.healthStatus;
+    DateTime? selectedBirthDate = animal.birthDate;
 
     final formKey = GlobalKey<FormState>();
 
@@ -538,17 +836,48 @@ class _AnimalDetailsPageState extends State<AnimalDetailsPage> {
                             : null,
                       ),
                       TextFormField(
-                        controller: ageController,
-                        keyboardType: TextInputType.number,
+                        controller: birthDateController,
+                        readOnly: true,
                         decoration: const InputDecoration(
-                          labelText: 'Âge en années',
+                          labelText: 'Date de naissance',
+                          suffixIcon: Icon(Icons.calendar_month, color: gold),
                         ),
-                        validator: (value) {
-                          final age = int.tryParse(value ?? '');
-                          if (age == null || age < 0) {
-                            return 'Saisis un âge valide';
+                        onTap: () async {
+                          final pickedDate = await showDatePicker(
+                            context: context,
+                            initialDate: selectedBirthDate ?? DateTime.now(),
+                            firstDate: DateTime(1990),
+                            lastDate: DateTime.now(),
+                            builder: (context, child) {
+                              return Theme(
+                                data: ThemeData.light().copyWith(
+                                  colorScheme: const ColorScheme.light(
+                                    primary: gold,
+                                    onPrimary: Colors.white,
+                                    surface: Colors.white,
+                                    onSurface: Colors.black87,
+                                  ),
+                                  datePickerTheme: DatePickerThemeData(
+                                    backgroundColor: Colors.white,
+                                    headerBackgroundColor: gold,
+                                    headerForegroundColor: Colors.white,
+                                    todayForegroundColor:
+                                        WidgetStateProperty.all(gold),
+                                  ),
+                                ),
+                                child: child!,
+                              );
+                            },
+                          );
+
+                          if (pickedDate != null) {
+                            setDialogState(() {
+                              selectedBirthDate = pickedDate;
+
+                              birthDateController.text =
+                                  '${pickedDate.day}/${pickedDate.month}/${pickedDate.year}';
+                            });
                           }
-                          return null;
                         },
                       ),
                       const SizedBox(height: 15),
@@ -580,6 +909,29 @@ class _AnimalDetailsPageState extends State<AnimalDetailsPage> {
                           }
                         },
                       ),
+                      const SizedBox(height: 15),
+                      DropdownButtonFormField<String>(
+                        value: healthStatus,
+                        decoration: const InputDecoration(
+                          labelText: 'État de santé',
+                        ),
+                        dropdownColor: card,
+                        items: ['Bon', 'En observation', 'Malade']
+                            .map(
+                              (status) => DropdownMenuItem(
+                                value: status,
+                                child: Text(status),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) {
+                          if (value != null) {
+                            setDialogState(() {
+                              healthStatus = value;
+                            });
+                          }
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -597,9 +949,12 @@ class _AnimalDetailsPageState extends State<AnimalDetailsPage> {
                     final updatedAnimal = Animal(
                       id: animal.id,
                       name: nameController.text.trim(),
-                      age: int.parse(ageController.text),
                       species: species,
                       sex: sex,
+                      birthDate: selectedBirthDate,
+                      photoPath: animal.photoPath,
+                      healthStatus: healthStatus,
+                      legacyAge: animal.legacyAge,
                       latitude: animal.latitude,
                       longitude: animal.longitude,
                     );
@@ -614,9 +969,12 @@ class _AnimalDetailsPageState extends State<AnimalDetailsPage> {
                       // Actualiser l'objet affiché
                       setState(() {
                         animal.name = updatedAnimal.name;
-                        animal.age = updatedAnimal.age;
+                        animal.birthDate = updatedAnimal.birthDate;
+                        animal.photoPath = updatedAnimal.photoPath;
+                        animal.healthStatus = updatedAnimal.healthStatus;
                         animal.species = updatedAnimal.species;
                         animal.sex = updatedAnimal.sex;
+                        animal.legacyAge = updatedAnimal.legacyAge;
                       });
 
                       Navigator.pop(dialogContext);
@@ -644,6 +1002,8 @@ class _AnimalDetailsPageState extends State<AnimalDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 600;
+
     return Scaffold(
       backgroundColor: bg,
       appBar: AppBar(
@@ -713,7 +1073,11 @@ class _AnimalDetailsPageState extends State<AnimalDetailsPage> {
                 _detail('Nom', animal.name),
                 _detail('Espèce', animal.species),
                 _detail('Sexe', animal.sex),
-                _detail('Âge', '${animal.age} ans'),
+                _detail(
+                  'Date de naissance',
+                  _formatAnimalDate(animal.birthDate),
+                ),
+                _detail('Âge', animal.ageLabel),
 
                 const SizedBox(height: 25),
 
@@ -729,11 +1093,76 @@ class _AnimalDetailsPageState extends State<AnimalDetailsPage> {
 
                 const SizedBox(height: 20),
 
-                _detail('État de santé', 'Bon'),
+                _detail('État de santé', animal.healthStatus),
                 _detail('Localisation GPS', 'Non renseignée'),
                 _detail('Batterie GPS', 'Non renseignée'),
 
-                const SizedBox(height: 30),
+                SizedBox(height: isMobile ? 16 : 30),
+
+                const Text(
+                  'SUIVI VACCINAL',
+                  style: TextStyle(
+                    color: gold,
+                    fontSize: 12,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+
+                const SizedBox(height: 15),
+
+                ElevatedButton.icon(
+                  onPressed: addVaccination,
+                  icon: const Icon(Icons.vaccines),
+                  label: const Text('Ajouter une vaccination'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: gold,
+                    foregroundColor: bg,
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                if (isLoadingVaccinations)
+                  const Center(child: CircularProgressIndicator())
+                else if (vaccinations.isEmpty)
+                  const Text(
+                    'Aucune vaccination enregistrée.',
+                    style: TextStyle(color: muted),
+                  )
+                else
+                  ...vaccinations.map((vaccination) {
+                    final vaccinationDate = DateTime.parse(
+                      vaccination['vaccination_date'],
+                    );
+
+                    final nextDate = DateTime.parse(
+                      vaccination['next_vaccination_date'],
+                    );
+
+                    final isLate = nextDate.isBefore(DateTime.now());
+
+                    return Card(
+                      color: bg,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: ListTile(
+                        leading: const Icon(Icons.vaccines, color: gold),
+                        title: Text(vaccination['vaccine_name']),
+                        subtitle: Text(
+                          'Dernière vaccination : '
+                          '${vaccinationDate.day}/${vaccinationDate.month}/${vaccinationDate.year}\n'
+                          'Prochaine : '
+                          '${nextDate.day}/${nextDate.month}/${nextDate.year}',
+                        ),
+                        trailing: Icon(
+                          isLate ? Icons.warning : Icons.check_circle,
+                          color: isLate ? Colors.red : Colors.green,
+                        ),
+                      ),
+                    );
+                  }),
+
+                SizedBox(height: isMobile ? 16 : 30),
 
                 SizedBox(
                   width: double.infinity,
